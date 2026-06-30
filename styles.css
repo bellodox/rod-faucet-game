@@ -12,10 +12,10 @@ body {
 }
 
 .game-container {
-    width: 90%;
-    max-width: 1200px;
-    height: 90vh;
-    max-height: 800px;
+    width: 95%;
+    max-width: 1400px;
+    height: 95vh;
+    max-height: 900px;
     background: rgba(26, 26, 58, 0.95);
     border-radius: 20px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
@@ -32,6 +32,7 @@ body {
     background-color: #0a0a2a;
     position: relative;
     overflow: hidden;
+    min-height: 600px;
 }
 
 .ui-panel {
@@ -426,26 +427,31 @@ body {
 /* Responsive Design */
 @media (max-width: 768px) {
     .game-container {
-        width: 95%;
-        height: 85vh;
+        width: 98%;
+        height: 92vh;
     }
-    
+
     .ui-panel {
         flex-direction: column;
         gap: 10px;
+        padding: 15px;
     }
-    
+
     .modal-content {
         width: 95%;
-        padding: 25px;
+        padding: 20px;
     }
-    
+
     .energy-display, .score-display {
-        font-size: 16px;
+        font-size: 14px;
     }
-    
+
     .timer-display, .multiplier-display {
-        font-size: 16px;
+        font-size: 14px;
+    }
+
+    #transaction-history-container {
+        max-height: 200px;
     }
 }
 
