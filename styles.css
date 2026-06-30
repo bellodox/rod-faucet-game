@@ -38,6 +38,97 @@ body {
     border-top: 1px solid #333;
 }
 
+/* Connect Wallet Button Styling */
+#connect-wallet-button {
+    background-color: #4CAF50;
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    text-align: center;
+    text-decoration: none;
+    display: inline-block;
+    font-size: 16px;
+    margin: 10px 0;
+    cursor: pointer;
+    border-radius: 5px;
+    width: 100%;
+    transition: all 0.3s ease;
+}
+
+#connect-wallet-button:hover {
+    background-color: #45a049;
+    transform: scale(1.05);
+}
+
+#connect-wallet-button:active {
+    transform: scale(0.95);
+}
+
+#connect-wallet-button:hover {
+    background-color: #45a049;
+}
+
+/* Transaction History Container Styling */
+#transaction-history-container {
+    margin-top: 20px;
+    padding: 15px;
+    background-color: rgba(0, 0, 0, 0.5);
+    border-radius: 8px;
+    max-height: 200px;
+    overflow-y: auto;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+    transition: all 0.3s ease;
+}
+
+#transaction-history-container:hover {
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+}
+
+#transaction-history {
+    color: white;
+    font-size: 14px;
+    padding: 10px;
+    border-radius: 5px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.transaction-entry {
+    margin-bottom: 12px;
+    padding: 12px;
+    background-color: rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    border-left: 4px solid #4a4aff;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.transaction-entry:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+.transaction-type {
+    font-weight: bold;
+    color: #4a4aff;
+    margin-bottom: 5px;
+}
+
+.transaction-timestamp {
+    font-size: 12px;
+    color: #aaa;
+    margin-bottom: 5px;
+}
+
+.transaction-message {
+    margin-bottom: 5px;
+}
+
+.transaction-address, .transaction-hash {
+    font-size: 12px;
+    color: #ccc;
+    word-break: break-all;
+}
+
 .energy-display, .score-display {
     font-size: 18px;
     font-weight: bold;
