@@ -1,0 +1,89 @@
+body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Arial', sans-serif;
+    background-color: #0a0a2a;
+    color: #e0e0ff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+}
+
+.game-container {
+    width: 800px;
+    height: 600px;
+    background-color: #1a1a3a;
+    border-radius: 10px;
+    box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.quantum-universe {
+    flex: 1;
+    background-color: #0a0a2a;
+    position: relative;
+    overflow: hidden;
+}
+
+.ui-panel {
+    height: 100px;
+    background-color: #1a1a3a;
+    padding: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid #333;
+}
+
+.energy-display, .score-display {
+    font-size: 18px;
+    font-weight: bold;
+}
+
+#start-button {
+    padding: 10px 20px;
+    font-size: 16px;
+    background-color: #4a4aff;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background-color 0.3s;
+}
+
+#start-button:hover {
+    background-color: #6a6aff;
+}
+
+.quantum-node {
+    position: absolute;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background-color: #4a4aff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 0 10px rgba(74, 74, 255, 0.5);
+    transition: transform 0.2s;
+}
+
+.quantum-node:hover {
+    transform: scale(1.1);
+}
+
+.quantum-node.stabilized {
+    background-color: #4aff4a;
+    box-shadow: 0 0 10px rgba(74, 255, 74, 0.5);
+}
+
+.quantum-node.destabilized {
+    background-color: #ff4a4a;
+    box-shadow: 0 0 10px rgba(255, 74, 74, 0.5);
+}
