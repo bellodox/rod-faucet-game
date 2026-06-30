@@ -10,20 +10,41 @@
     <div class="game-container">
         <div class="quantum-universe"></div>
         <div class="ui-panel">
-            <div class="energy-display">
-                <span>Energy: </span><span id="energy-value">100</span>
+            <div class="game-stats">
+                <div class="stat-item">
+                    <div class="stat-value" id="energy-value">100</div>
+                    <div class="stat-label">Energy</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="score-value">0</div>
+                    <div class="stat-label">Score</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="multiplier-value">x1</div>
+                    <div class="stat-label">Multiplier</div>
+                </div>
             </div>
-            <div class="score-display">
-                <span>Score: </span><span id="score-value">0</span>
-            </div>
+            <div class="timer-display" id="timer-display">Time: 120s</div>
             <button id="start-button">Start Game</button>
             <button id="connect-wallet-button">Connect Wallet</button>
+            <div id="feedback-container"></div>
             <div id="transaction-history-container">
                 <h3>Transaction History</h3>
                 <div id="transaction-history"></div>
+                <div id="error-message" class="error-message"></div>
+            </div>
+        </div>
+        <div id="game-completion-modal">
+            <div class="modal-content">
+                <h2 class="modal-title">Game Completed!</h2>
+                <div class="modal-subtitle">Congratulations! You've successfully stabilized quantum nodes and earned rewards.</div>
+                <p>Enter your ROD address to claim your rewards:</p>
+                <input type="text" id="rod-address-input" placeholder="ROD Address">
+                <div id="modal-error" class="error-message"></div>
+                <button id="claim-button">Claim Rewards</button>
             </div>
         </div>
     </div>
-    <script src="game.js"></script>
+    <script src="client.js"></script>
 </body>
 </html>
