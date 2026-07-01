@@ -6,6 +6,7 @@ let gameState = {
     gameActive: false,
     nodeSpawnInterval: 2000,
     lastSpawnTime: 0,
+    combo: 0,
     achievements: {
         'Stabilized 10 Nodes': { count: 0, unlocked: false },
         'High Score: 100': { count: 0, unlocked: false },
@@ -28,30 +29,61 @@ const REWARD_AMOUNTS = {
 // DOM elements
 const energyValue = document.getElementById('energy-value');
 const scoreValue = document.getElementById('score-value');
+const multiplierValue = document.getElementById('multiplier-value');
+const nodeCounter = document.getElementById('node-counter');
 const startButton = document.getElementById('start-button');
 const quantumUniverse = document.querySelector('.quantum-universe');
+const feedbackContainer = document.getElementById('feedback-container');
+const energyBar = document.getElementById('energy-bar');
+const timerBar = document.getElementById('timer-bar');
+const timerDisplay = document.getElementById('timer-display');
+const achievementProgress = document.getElementById('achievement-progress');
+const tutorialModal = document.getElementById('tutorial-modal');
+const closeTutorialButton = document.getElementById('close-tutorial');
 
 // Initialize game
 function initGame() {
     updateUI();
     startButton.addEventListener('click', startGame);
+    closeTutorialButton.addEventListener('click', closeTutorial);
+    showTutorial();
+
+    // Add keyboard event listeners
+    document.addEventListener('keydown', handleKeyPress);
+
+    // Add focus states for accessibility
+    startButton.addEventListener('focus', () => {
+        startButton.style.outline = '2px solid #4a4aff';
+    });
+    startButton.addEventListener('blur', () => {
+        startButton.style.outline = 'none';
+    });
+    connectWalletButton.addEventListener('focus', () => {
+        connectWalletButton.style.outline = '2px solid #4a4aff';
+    });
+    connectWalletButton.addEventListener('blur', () => {
+        connectWalletButton.style.outline = 'none';
+    });
 }
 
 // Start game
 function startGame() {
     if (gameState.gameActive) return;
-    
+
     gameState.gameActive = true;
     gameState.energy = 100;
     gameState.score = 0;
+    gameState.combo = 0;
     gameState.nodes = [];
     gameState.lastSpawnTime = Date.now();
-    
+    gameState.gameStartTime = Date.now();
+    gameState.gameDuration = 120; // 120 seconds
+
     startButton.textContent = 'Game Active';
     startButton.disabled = true;
-    
+
     quantumUniverse.innerHTML = '';
-    
+
     updateUI();
     gameLoop();
 }
@@ -61,6 +93,36 @@ function gameLoop() {
     if (!gameState.gameActive) return;
     
     const now = Date.now();
+    
+    // Update timer
+    if (gameState.gameStartTime) {
+        const elapsed = Math.floor((now - gameState.gameStartTime) / 1000);
+        const remaining = Math.max(0, gameState.gameDuration - elapsed);
+        
+        if (timerDisplay) {
+            timerDisplay.textContent = `Time: ${remaining}s`;
+        }
+        
+        if (timerBar) {
+            const timerPercent = (remaining / gameState.gameDuration) * 100;
+            timerBar.style.width = `${timerPercent}%`;
+            
+            // Change timer bar color based on time remaining
+            if (remaining < 30) {
+                timerBar.style.background = 'linear-gradient(90deg, #ff4a4a 0%, #ff6a6a 100%)';
+            } else if (remaining < 60) {
+                timerBar.style.background = 'linear-gradient(90deg, #ffaa00 0%, #ffcc00 100%)';
+            } else {
+                timerBar.style.background = 'linear-gradient(90deg, #4aff4a 0%, #6aff6a 100%)';
+            }
+        }
+        
+        // End game when time runs out
+        if (remaining <= 0) {
+            endGame();
+            return;
+        }
+    }
     
     // Spawn new nodes
     if (now - gameState.lastSpawnTime > gameState.nodeSpawnInterval) {
@@ -111,9 +173,22 @@ async function stabilizeNode(nodeId) {
         gameState.energy -= 10;
         gameState.nodes[nodeIndex].stabilized = true;
         gameState.nodes[nodeIndex].element.classList.add('stabilized');
-        gameState.score += 10;
+        gameState.nodes[nodeIndex].element.classList.add('click-animation');
+        gameState.combo++;
+        gameState.lastStabilizeTime = Date.now();
+        const scoreIncrement = SCORE_INCREMENT * gameState.combo;
+        gameState.score += scoreIncrement;
+
+        // Add particle effect
+        createParticleEffect(gameState.nodes[nodeIndex].element);
+
+        // Play sound effect
+        playSound('stabilize');
 
         updateUI();
+
+        // Show visual feedback for stabilization
+        showFeedback(`Node Stabilized! +${scoreIncrement} (Combo x${gameState.combo})`, 'success');
 
         // Update score on blockchain if wallet is connected
         if (window.rod) {
@@ -134,12 +209,23 @@ async function stabilizeNode(nodeId) {
 
         // Check for achievements
         checkAchievements();
+    } else {
+        // Show feedback for insufficient energy
+        showFeedback('Not enough energy!', 'error', {position: 'top-right', duration: 3000});
+        // Play error sound
+        playSound('error');
     }
 }
 
 // Update nodes
 function updateNodes() {
     const now = Date.now();
+
+    // Reset combo if no nodes were stabilized in the last 2 seconds
+    if (gameState.combo > 0 && now - gameState.lastStabilizeTime > 2000) {
+        gameState.combo = 0;
+        updateUI();
+    }
 
     gameState.nodes.forEach((node, index) => {
         if (node.stabilized) return;
@@ -163,14 +249,119 @@ function updateNodes() {
         }
     });
 
-        // Check for milestones
-        checkMilestones();
+    // Update node counter
+    const activeNodes = gameState.nodes.filter(node => !node.stabilized).length;
+    if (nodeCounter) {
+        nodeCounter.textContent = activeNodes;
+    }
+
+    // Check for milestones
+    checkMilestones();
 }
 
 // Update UI
 function updateUI() {
     energyValue.textContent = gameState.energy;
     scoreValue.textContent = gameState.score;
+    multiplierValue.textContent = `x${gameState.combo}`;
+
+    // Update energy bar
+    if (energyBar) {
+        const energyPercent = (gameState.energy / 100) * 100;
+        energyBar.style.width = `${energyPercent}%`;
+
+        // Change energy bar color based on energy level
+        if (gameState.energy < 30) {
+            energyBar.style.background = 'linear-gradient(90deg, #ff4a4a 0%, #ff6a6a 100%)';
+        } else if (gameState.energy < 60) {
+            energyBar.style.background = 'linear-gradient(90deg, #ffaa00 0%, #ffcc00 100%)';
+        } else {
+            energyBar.style.background = 'linear-gradient(90deg, #4a4aff 0%, #6a6aff 100%)';
+        }
+    }
+
+    // Add visual feedback for energy changes
+    if (gameState.energy < 50) {
+        energyValue.style.color = '#ff4a4a';
+        energyValue.style.textShadow = '0 0 10px rgba(255, 74, 74, 0.8)';
+    } else {
+        energyValue.style.color = '';
+        energyValue.style.textShadow = '';
+    }
+
+    // Add visual feedback for score changes
+    if (gameState.score > 0) {
+        scoreValue.style.color = '#4aff4a';
+        scoreValue.style.textShadow = '0 0 10px rgba(74, 255, 74, 0.8)';
+        setTimeout(() => {
+            scoreValue.style.color = '';
+            scoreValue.style.textShadow = '';
+        }, 1000);
+    }
+
+    // Add visual feedback for combo changes
+    if (gameState.combo > 1) {
+        multiplierValue.style.color = '#4aff4a';
+        multiplierValue.style.textShadow = '0 0 10px rgba(74, 255, 74, 0.8)';
+        multiplierValue.style.transform = 'scale(1.2)';
+        setTimeout(() => {
+            multiplierValue.style.color = '';
+            multiplierValue.style.textShadow = '';
+            multiplierValue.style.transform = '';
+        }, 1000);
+    }
+
+    // Update achievement progress
+    updateAchievementProgress();
+}
+
+// Show feedback messages
+function showFeedback(message, type = 'success', options = {}) {
+    const feedback = document.createElement('div');
+    feedback.className = `feedback-message ${type}`;
+    feedback.textContent = message;
+    
+    // Set position based on options
+    const position = options.position || 'top-center';
+    if (position === 'top-right') {
+        feedback.style.right = '20px';
+        feedback.style.left = 'auto';
+    } else if (position === 'top-left') {
+        feedback.style.left = '20px';
+        feedback.style.right = 'auto';
+    } else {
+        feedback.style.left = '50%';
+        feedback.style.transform = 'translateX(-50%)';
+    }
+    
+    feedbackContainer.appendChild(feedback);
+    
+    // Remove after duration
+    const duration = options.duration || 3000;
+    setTimeout(() => {
+        feedback.style.opacity = '0';
+        feedback.style.transform = 'translateY(-20px)';
+        setTimeout(() => {
+            if (feedback.parentNode) {
+                feedback.parentNode.removeChild(feedback);
+            }
+        }, 300);
+    }, duration);
+}
+
+// End game
+function endGame() {
+    gameState.gameActive = false;
+    startButton.textContent = 'Start Game';
+    startButton.disabled = false;
+    
+    // Show game completion modal
+    const modal = document.getElementById('game-completion-modal');
+    if (modal) {
+        modal.style.display = 'flex';
+    }
+    
+    showFeedback('Game Over!', 'success', {duration: 5000});
 }
 
 // Initialize game when DOM is loaded
@@ -183,6 +374,8 @@ function checkMilestones() {
     if (stabilizedNodes >= 5 && !gameState.achievements['Stabilized 5 Nodes'].unlocked) {
         gameState.achievements['Stabilized 5 Nodes'].unlocked = true;
         addTransaction('Milestone achieved: Stabilized 5 Nodes');
+        showFeedback('Milestone Unlocked: Stabilized 5 Nodes!', 'success', {duration: 5000});
+        playSound('achievement');
         if (window.rod) {
             sendReward('Stabilized 5 Nodes');
         }
@@ -192,6 +385,8 @@ function checkMilestones() {
     if (gameState.score >= 50 && !gameState.achievements['High Score: 50'].unlocked) {
         gameState.achievements['High Score: 50'].unlocked = true;
         addTransaction('Milestone achieved: High Score: 50');
+        showFeedback('Milestone Unlocked: High Score: 50!', 'success', {duration: 5000});
+        playSound('achievement');
         if (window.rod) {
             sendReward('High Score: 50');
         }
@@ -201,6 +396,8 @@ function checkMilestones() {
     if (gameState.nodes.every(node => node.stabilized) && gameState.nodes.length > 0 && !gameState.achievements['Completed Game Without Destabilized Nodes'].unlocked) {
         gameState.achievements['Completed Game Without Destabilized Nodes'].unlocked = true;
         addTransaction('Milestone achieved: Completed Game Without Destabilized Nodes');
+        showFeedback('Milestone Unlocked: Perfect Game!', 'success', {duration: 5000});
+        playSound('achievement');
         if (window.rod) {
             sendReward('Completed Game Without Destabilized Nodes');
         }
@@ -212,7 +409,6 @@ async function sendReward(milestone) {
     try {
         const accounts = await window.rod.request({ method: 'eth_accounts' });
         if (accounts.length > 0) {
-            let rewardAmount;
             let rewardAmount;
             switch (milestone) {
                 case 'Stabilized 5 Nodes':

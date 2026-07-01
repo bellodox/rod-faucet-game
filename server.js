@@ -156,6 +156,7 @@ function isValidRodAddress(address) {
 // ============================================================================
 const app = express();
 app.use(express.json({ limit: '1mb' }));
+app.use(express.static(__dirname));
 
 // Request logging middleware
 app.use((req, res, next) => {

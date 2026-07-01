@@ -15,7 +15,7 @@ body {
     width: 95%;
     max-width: 1400px;
     height: 95vh;
-    max-height: 900px;
+    max-height: 85vh;
     background: rgba(26, 26, 58, 0.95);
     border-radius: 20px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
@@ -23,8 +23,12 @@ body {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    border: 1px solid rgba(74, 74, 255, 0.2);
+    border: 2px solid rgba(74, 74, 255, 0.1);
     animation: fadeIn 0.5s ease-out;
+    position: relative;
+    margin: 0 auto;
+    padding: 10px;
+    border-radius: 25px;
 }
 
 .quantum-universe {
@@ -32,21 +36,34 @@ body {
     background-color: #0a0a2a;
     position: relative;
     overflow: hidden;
-    min-height: 600px;
+    min-height: 500px;
+    max-height: 80vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 30px;
+    border-radius: 15px;
+    box-shadow: 0 0 20px rgba(74, 74, 255, 0.3);
 }
 
 .ui-panel {
     height: auto;
     min-height: 120px;
-    background: rgba(26, 26, 58, 0.8);
+    max-height: 180px;
+    background: rgba(26, 26, 58, 0.85);
     padding: 20px;
     display: flex;
     flex-direction: column;
     gap: 15px;
     justify-content: center;
     align-items: center;
-    border-top: 1px solid rgba(74, 74, 255, 0.2);
+    border-top: 1px solid rgba(74, 74, 255, 0.3);
     backdrop-filter: blur(5px);
+    width: 100%;
+    z-index: 10;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+    border-radius: 15px;
+    margin-bottom: 10px;
 }
 
 /* Connect Wallet Button Styling */
@@ -101,12 +118,13 @@ body {
 
 /* Transaction History Container Styling */
 #transaction-history-container {
-    margin-top: 20px;
-    padding: 20px;
+    margin-top: 10px;
+    padding: 15px;
     background: rgba(10, 10, 42, 0.7);
-    border-radius: 12px;
-    max-height: 300px;
+    border-radius: 10px;
+    max-height: 200px;
     width: 100%;
+    max-width: 500px;
     overflow-y: auto;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
     transition: all 0.3s ease;
@@ -191,6 +209,52 @@ body {
     align-items: center;
     backdrop-filter: blur(5px);
     animation: fadeIn 0.3s ease-out;
+}
+
+/* Tutorial Modal Styling */
+#tutorial-modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.85);
+    z-index: 1000;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: blur(5px);
+    animation: fadeIn 0.3s ease-out;
+}
+
+.modal-content {
+    background: rgba(26, 26, 58, 0.98);
+    padding: 40px;
+    border-radius: 20px;
+    width: 90%;
+    max-width: 500px;
+    text-align: center;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(74, 74, 255, 0.2);
+    backdrop-filter: blur(10px);
+    transform: scale(0.95);
+    animation: modalPop 0.3s ease-out forwards;
+}
+
+.modal-title {
+    color: #4a4aff;
+    font-size: 32px;
+    margin-bottom: 25px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.modal-subtitle {
+    color: #e0e0ff;
+    font-size: 16px;
+    margin-bottom: 30px;
+    line-height: 1.5;
 }
 
 .modal-content {
@@ -341,10 +405,50 @@ body {
     cursor: not-allowed;
 }
 
+/* Focus states for accessibility */
+#start-button:focus,
+#connect-wallet-button:focus,
+#claim-button:focus,
+#rod-address-input:focus {
+    outline: 2px solid #4a4aff;
+    outline-offset: 2px;
+}
+
+/* Improved focus visibility */
+.quantum-node:focus {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+    box-shadow: 0 0 25px rgba(255, 255, 255, 0.8);
+}
+
+/* High contrast mode support */
+@media (prefers-contrast: high) {
+    .stat-value {
+        color: #ffffff;
+        text-shadow: none;
+    }
+    
+    .stat-label {
+        color: #ffffff;
+    }
+    
+    .quantum-node {
+        border: 3px solid #ffffff;
+    }
+    
+    .quantum-node.stabilized {
+        border-color: #00ff00;
+    }
+    
+    .quantum-node.destabilized {
+        border-color: #ff0000;
+    }
+}
+
 .quantum-node {
     position: absolute;
-    width: 40px;
-    height: 40px;
+    width: 80px;
+    height: 80px;
     border-radius: 50%;
     background: linear-gradient(135deg, #4a4aff 0%, #6a6aff 100%);
     display: flex;
@@ -353,31 +457,46 @@ body {
     color: white;
     font-weight: 700;
     cursor: pointer;
-    box-shadow: 0 0 15px rgba(74, 74, 255, 0.6);
+    box-shadow: 0 0 30px rgba(74, 74, 255, 0.8);
     transition: all 0.3s ease;
     z-index: 10;
     animation: pulse 2s infinite;
+    border: 3px solid rgba(255, 255, 255, 0.5);
+    box-sizing: border-box;
+    font-size: 24px;
+    letter-spacing: 1.2px;
+    text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
 }
 
 .quantum-node:hover {
-    transform: scale(1.2);
-    box-shadow: 0 0 25px rgba(74, 74, 255, 0.8);
+    transform: scale(1.3);
+    box-shadow: 0 0 40px rgba(74, 74, 255, 0.9);
+    border-color: rgba(255, 255, 255, 0.6);
+    border-width: 3px;
+    text-shadow: 0 0 15px rgba(255, 255, 255, 0.7);
 }
 
 .quantum-node.stabilized {
     background: linear-gradient(135deg, #4aff4a 0%, #6aff6a 100%);
-    box-shadow: 0 0 15px rgba(74, 255, 74, 0.6);
+    box-shadow: 0 0 25px rgba(74, 255, 74, 0.8);
     animation: none;
+    transform: scale(1.1);
+    border: 3px solid rgba(255, 255, 255, 0.7);
+    text-shadow: 0 0 15px rgba(255, 255, 255, 0.7);
 }
 
 .quantum-node.destabilized {
     background: linear-gradient(135deg, #ff4a4a 0%, #ff6a6a 100%);
-    box-shadow: 0 0 15px rgba(255, 74, 74, 0.6);
+    box-shadow: 0 0 25px rgba(255, 74, 74, 0.8);
     animation: shake 0.5s;
+    transform: scale(0.9);
+    border: 3px solid rgba(255, 255, 255, 0.5);
+    text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
 }
 
 .quantum-node.click-animation {
     animation: nodeClick 0.3s ease-out;
+    box-shadow: 0 0 30px rgba(255, 255, 255, 0.7);
 }
 
 /* Animations */
@@ -429,17 +548,27 @@ body {
     .game-container {
         width: 98%;
         height: 92vh;
+        border-radius: 15px;
     }
 
     .ui-panel {
         flex-direction: column;
         gap: 10px;
         padding: 15px;
+        min-height: 100px;
+        max-height: 160px;
+    }
+
+    .quantum-node {
+        width: 45px;
+        height: 45px;
+        font-size: 16px;
     }
 
     .modal-content {
         width: 95%;
         padding: 20px;
+        border-radius: 15px;
     }
 
     .energy-display, .score-display {
@@ -451,7 +580,65 @@ body {
     }
 
     #transaction-history-container {
-        max-height: 200px;
+        max-height: 150px;
+        padding: 10px;
+    }
+
+    .stat-value {
+        font-size: 20px;
+    }
+
+    .stat-label {
+        font-size: 11px;
+    }
+}
+
+@media (max-width: 480px) {
+    .game-container {
+        width: 100%;
+        height: 100vh;
+        border-radius: 10px;
+        margin: 0;
+    }
+
+    .ui-panel {
+        min-height: 90px;
+        max-height: 140px;
+        padding: 10px;
+        gap: 8px;
+    }
+
+    .quantum-node {
+        width: 40px;
+        height: 40px;
+        font-size: 14px;
+        box-shadow: 0 0 10px rgba(74, 74, 255, 0.5);
+    }
+
+    .stat-value {
+        font-size: 18px;
+    }
+
+    .stat-label {
+        font-size: 10px;
+    }
+
+    #start-button, #connect-wallet-button {
+        padding: 10px 20px;
+        font-size: 14px;
+    }
+
+    .modal-content {
+        padding: 15px;
+        border-radius: 10px;
+    }
+
+    .modal-title {
+        font-size: 24px;
+    }
+
+    .modal-subtitle {
+        font-size: 14px;
     }
 }
 
@@ -510,7 +697,88 @@ body {
     display: flex;
     justify-content: space-between;
     width: 100%;
-    margin-bottom: 15px;
+    margin-bottom: 20px;
+    max-width: 800px;
+    padding: 0 20px;
+    flex-wrap: wrap;
+}
+
+/* Achievement Container */
+#achievement-container {
+    margin-top: 15px;
+    padding: 15px;
+    background: rgba(10, 10, 42, 0.7);
+    border-radius: 10px;
+    max-height: 150px;
+    width: 100%;
+    max-width: 500px;
+    overflow-y: auto;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+    transition: all 0.3s ease;
+    border: 1px solid rgba(74, 74, 255, 0.1);
+}
+
+#achievement-container:hover {
+    box-shadow: 0 6px 25px rgba(0, 0, 0, 0.3);
+    border-color: rgba(74, 74, 255, 0.3);
+}
+
+#achievement-progress {
+    color: white;
+    font-size: 14px;
+    padding: 10px;
+    border-radius: 8px;
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.achievement-item {
+    margin-bottom: 10px;
+    padding: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    border-left: 4px solid #4a4aff;
+    transition: all 0.3s ease;
+    backdrop-filter: blur(5px);
+}
+
+.achievement-item:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.achievement-name {
+    font-weight: 600;
+    color: #4a4aff;
+    margin-bottom: 5px;
+    font-size: 15px;
+}
+
+.achievement-status {
+    font-size: 12px;
+    color: #aaa;
+    margin-bottom: 5px;
+    font-family: 'Courier New', monospace;
+}
+
+.achievement-progress {
+    margin-bottom: 5px;
+    line-height: 1.4;
+}
+
+.achievement-reward {
+    font-size: 12px;
+    color: #ccc;
+    font-family: 'Courier New', monospace;
+}
+
+.achievement-unlocked {
+    border-left-color: #4aff4a;
+}
+
+.achievement-locked {
+    border-left-color: #ff4a4a;
 }
 
 .stat-item {
@@ -519,15 +787,53 @@ body {
 }
 
 .stat-value {
-    font-size: 24px;
+    font-size: 30px;
     font-weight: 700;
     color: #4a4aff;
-    text-shadow: 0 0 5px rgba(74, 74, 255, 0.5);
+    text-shadow: 0 0 8px rgba(74, 74, 255, 0.7);
+    transition: all 0.3s ease;
 }
 
 .stat-label {
-    font-size: 12px;
-    color: #aaa;
+    font-size: 14px;
+    color: #bbb;
     text-transform: uppercase;
-    letter-spacing: 1px;
+    letter-spacing: 1.2px;
+    margin-top: 5px;
+}
+
+/* Energy and Timer Bars */
+.energy-bar-container, .timer-bar-container {
+    width: 100%;
+    height: 12px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    margin-top: 8px;
+    overflow: hidden;
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.2);
+}
+
+.energy-bar {
+    height: 100%;
+    background: linear-gradient(90deg, #4a4aff 0%, #6a6aff 100%);
+    border-radius: 6px;
+    transition: width 0.3s ease;
+    width: 100%;
+    box-shadow: 0 0 5px rgba(74, 74, 255, 0.5);
+}
+
+.timer-bar {
+    height: 100%;
+    background: linear-gradient(90deg, #4aff4a 0%, #6aff6a 100%);
+    border-radius: 6px;
+    transition: width 0.3s ease;
+    width: 100%;
+    box-shadow: 0 0 5px rgba(74, 255, 74, 0.5);
+}
+
+.timer-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 10px 0;
 }

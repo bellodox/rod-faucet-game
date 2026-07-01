@@ -12,8 +12,11 @@
         <div class="ui-panel">
             <div class="game-stats">
                 <div class="stat-item">
-                    <div class="stat-value" id="energy-value">100</div>
+                    <div class="stat-value" id="energy-value" aria-label="Current energy: 100">100</div>
                     <div class="stat-label">Energy</div>
+                    <div class="energy-bar-container" role="progressbar" aria-label="Energy level">
+                        <div id="energy-bar" class="energy-bar"></div>
+                    </div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-value" id="score-value">0</div>
@@ -23,15 +26,37 @@
                     <div class="stat-value" id="multiplier-value">x1</div>
                     <div class="stat-label">Multiplier</div>
                 </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="node-counter">0</div>
+                    <div class="stat-label">Active Nodes</div>
+                </div>
             </div>
-            <div class="timer-display" id="timer-display">Time: 120s</div>
-            <button id="start-button">Start Game</button>
-            <button id="connect-wallet-button">Connect Wallet</button>
+            <div class="timer-container">
+                <div class="timer-display" id="timer-display" aria-label="Time remaining: 120 seconds">Time: 120s</div>
+                <div class="timer-bar-container" role="progressbar" aria-label="Time remaining">
+                    <div id="timer-bar" class="timer-bar"></div>
+                </div>
+            </div>
+            <button id="start-button" aria-label="Start the game" title="Start the game">Start Game</button>
+            <button id="connect-wallet-button" aria-label="Connect ROD wallet" title="Connect your ROD wallet to enable blockchain features">Connect Wallet</button>
             <div id="feedback-container"></div>
+            <div id="achievement-container">
+                <h3>Achievements</h3>
+                <div id="achievement-progress"></div>
+            </div>
             <div id="transaction-history-container">
                 <h3>Transaction History</h3>
                 <div id="transaction-history"></div>
                 <div id="error-message" class="error-message"></div>
+            </div>
+        </div>
+        <div id="tutorial-modal" class="modal">
+            <div class="modal-content">
+                <h2>How to Play</h2>
+                <p>Click on quantum nodes before they destabilize to earn points!</p>
+                <p>Stabilize nodes to increase your score and unlock achievements.</p>
+                <p>Connect your ROD wallet to earn blockchain rewards.</p>
+                <button id="close-tutorial">Got it!</button>
             </div>
         </div>
         <div id="game-completion-modal">

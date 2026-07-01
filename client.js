@@ -43,7 +43,10 @@ const gameCompletionModal = document.getElementById('game-completion-modal');
 const claimButton = document.getElementById('claim-button');
 const rodAddressInput = document.getElementById('rod-address-input');
 const timerDisplay = document.getElementById('timer-display');
-const multiplierDisplay = document.getElementById('multiplier-display');
+const multiplierDisplay = document.getElementById('multiplier-value');
+const energyBar = document.getElementById('energy-bar');
+const timerBar = document.getElementById('timer-bar');
+const feedbackContainer = document.getElementById('feedback-container');
 
 // Initialize game
 function initGame() {
@@ -136,6 +139,21 @@ function gameLoop() {
     const seconds = Math.floor(remainingTime / 1000);
     timerDisplay.textContent = `Time: ${seconds}s`;
     
+    // Update timer bar
+    if (timerBar) {
+        const timerPercent = (remainingTime / gameState.gameDuration) * 100;
+        timerBar.style.width = `${timerPercent}%`;
+        
+        // Change timer bar color based on time remaining
+        if (seconds < 30) {
+            timerBar.style.background = 'linear-gradient(90deg, #ff4a4a 0%, #ff6a6a 100%)';
+        } else if (seconds < 60) {
+            timerBar.style.background = 'linear-gradient(90deg, #ffaa00 0%, #ffcc00 100%)';
+        } else {
+            timerBar.style.background = 'linear-gradient(90deg, #4aff4a 0%, #6aff6a 100%)';
+        }
+    }
+    
     // Spawn new nodes
     if (now - gameState.lastSpawnTime > gameState.nodeSpawnInterval) {
         spawnNode();
@@ -185,6 +203,7 @@ async function stabilizeNode(nodeId) {
         gameState.energy -= 10;
         gameState.nodes[nodeIndex].stabilized = true;
         gameState.nodes[nodeIndex].element.classList.add('stabilized');
+        gameState.nodes[nodeIndex].element.classList.add('click-animation');
         gameState.consecutiveStabilizations++;
         
         // Update multiplier based on consecutive stabilizations
@@ -196,6 +215,9 @@ async function stabilizeNode(nodeId) {
         gameState.score += scoreIncrement;
         
         updateUI();
+        
+        // Show visual feedback for stabilization
+        showFeedback('Node Stabilized!', 'success');
         
         // Update score on blockchain if wallet is connected
         if (window.rod) {
@@ -221,6 +243,8 @@ async function stabilizeNode(nodeId) {
         // Check for game completion
         checkGameCompletion();
     } else {
+        // Show feedback for insufficient energy
+        showFeedback('Not enough energy!', 'error', {position: 'top-right', duration: 3000});
         addTransaction('Warning', 'Not enough energy to stabilize node');
     }
 }
@@ -262,6 +286,40 @@ function updateUI() {
     energyValue.textContent = gameState.energy;
     scoreValue.textContent = gameState.score;
     multiplierDisplay.textContent = `Multiplier: x${gameState.multiplier}`;
+    
+    // Update energy bar
+    if (energyBar) {
+        const energyPercent = (gameState.energy / 100) * 100;
+        energyBar.style.width = `${energyPercent}%`;
+        
+        // Change energy bar color based on energy level
+        if (gameState.energy < 30) {
+            energyBar.style.background = 'linear-gradient(90deg, #ff4a4a 0%, #ff6a6a 100%)';
+        } else if (gameState.energy < 60) {
+            energyBar.style.background = 'linear-gradient(90deg, #ffaa00 0%, #ffcc00 100%)';
+        } else {
+            energyBar.style.background = 'linear-gradient(90deg, #4a4aff 0%, #6a6aff 100%)';
+        }
+    }
+    
+    // Add visual feedback for energy changes
+    if (gameState.energy < 50) {
+        energyValue.style.color = '#ff4a4a';
+        energyValue.style.textShadow = '0 0 10px rgba(255, 74, 74, 0.8)';
+    } else {
+        energyValue.style.color = '';
+        energyValue.style.textShadow = '';
+    }
+    
+    // Add visual feedback for score changes
+    if (gameState.score > 0) {
+        scoreValue.style.color = '#4aff4a';
+        scoreValue.style.textShadow = '0 0 10px rgba(74, 255, 74, 0.8)';
+        setTimeout(() => {
+            scoreValue.style.color = '';
+            scoreValue.style.textShadow = '';
+        }, 1000);
+    }
 }
 
 // Check for game completion
@@ -450,6 +508,40 @@ async function connectWallet() {
         connectWalletButton.disabled = false;
         addTransaction('Error', `Error connecting wallet: ${error.message}`);
     }
+}
+
+// Show feedback messages
+function showFeedback(message, type = 'success', options = {}) {
+    const feedback = document.createElement('div');
+    feedback.className = `feedback-message ${type}`;
+    feedback.textContent = message;
+    
+    // Set position based on options
+    const position = options.position || 'top-center';
+    if (position === 'top-right') {
+        feedback.style.right = '20px';
+        feedback.style.left = 'auto';
+    } else if (position === 'top-left') {
+        feedback.style.left = '20px';
+        feedback.style.right = 'auto';
+    } else {
+        feedback.style.left = '50%';
+        feedback.style.transform = 'translateX(-50%)';
+    }
+    
+    feedbackContainer.appendChild(feedback);
+    
+    // Remove after duration
+    const duration = options.duration || 3000;
+    setTimeout(() => {
+        feedback.style.opacity = '0';
+        feedback.style.transform = 'translateY(-20px)';
+        setTimeout(() => {
+            if (feedback.parentNode) {
+                feedback.parentNode.removeChild(feedback);
+            }
+        }, 300);
+    }, duration);
 }
 
 // Add transaction to history
