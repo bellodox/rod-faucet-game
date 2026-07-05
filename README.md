@@ -1,5 +1,7 @@
 # Quantum Stabilizers
 
+![Quantum Stabilizers mobile faucet preview](screenshots/small.jpg)
+
 Quantum Stabilizers is a browser-based SpaceXpanse ROD faucet mini-game. A player enters a ROD payout address, starts a 15-second modal round, taps unstable nodes before they decay, and can manually claim a faucet payout if the run meets the current server thresholds.
 
 This project intentionally uses a low-security faucet model: the browser submits run results and claim data, while the server-held faucet wallet validates the minimum requirements, derives the payout amount, sends ROD, and attempts to update the daily leaderboard in the ROD name/value database.
@@ -361,3 +363,8 @@ Check:
 ## Release Notes Reference
 
 Release history is tracked in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Additional Notes  
+
+This repo was shipped over a single weekend using [SpeXcode](https://github.com/SpaceXpanse/SpeXcode) — an open-source VS Code extension for agentic engineering.
+
