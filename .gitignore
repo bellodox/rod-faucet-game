@@ -1,6 +1,7 @@
 node_modules
 *.~*
 .env
-.kilocode
-.spexcode
+.kilo*
+.understand-anything/
+#.spexcode
 *test*

@@ -3,73 +3,99 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quantum Stabilizers</title>
+    <title>SpaceXpanse ROD Faucet</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="game-container">
-        <div class="quantum-universe"></div>
-        <div class="ui-panel">
-            <div class="game-stats">
-                <div class="stat-item">
-                    <div class="stat-value" id="energy-value" aria-label="Current energy: 100">100</div>
-                    <div class="stat-label">Energy</div>
-                    <div class="energy-bar-container" role="progressbar" aria-label="Energy level">
-                        <div id="energy-bar" class="energy-bar"></div>
+    <main class="wallet-shell">
+        <section class="wallet-card" aria-labelledby="app-title">
+            <header class="wallet-header">
+                <div class="brand-mark" aria-hidden="true">Ɍ</div>
+                <div>
+                    <p class="eyebrow">SpaceXpanse</p>
+                    <h1 id="app-title">ROD Faucet</h1>
+                </div>
+            </header>
+
+            <section class="balance-card" aria-label="Faucet wallet balance">
+                <span class="balance-label">Faucet balance</span>
+                <strong id="faucet-balance-value">Loading…</strong>
+            </section>
+
+            <section class="address-card" aria-label="Payout address form">
+                <label for="rod-address-input">ROD payout address</label>
+                <input type="text" id="rod-address-input" inputmode="text" autocomplete="off" placeholder="R..." aria-describedby="run-status-text">
+                <p id="run-status-text" class="run-status-text">—</p>
+                <button id="start-button" type="button">Start</button>
+                <div id="claim-cooldown-notice" class="cooldown-notice" hidden aria-live="polite"></div>
+            </section>
+
+            <section class="game-card" aria-label="15 second faucet game">
+                <p class="game-preview-text">Enter your ROD address, tap Start, then stop as many nodes as you can in 15 seconds. Fast taps score more points, and if you reach the minimum you can claim manually in the modal when the round ends.</p>
+                <div class="game-stats" aria-label="Run preview stats">
+                    <div class="stat-item">
+                        <div class="stat-value" id="score-value">0</div>
+                        <div class="stat-label">Points</div>
                     </div>
                 </div>
-                <div class="stat-item">
-                    <div class="stat-value" id="score-value">0</div>
-                    <div class="stat-label">Score</div>
+            </section>
+
+            <section class="donation-card" aria-label="Replenish faucet wallet">
+                <div>
+                    <span class="balance-label">Replenish faucet</span>
+                    <p id="faucet-address-value">Loading faucet address…</p>
                 </div>
-                <div class="stat-item">
-                    <div class="stat-value" id="multiplier-value">x1</div>
-                    <div class="stat-label">Multiplier</div>
+                <button id="copy-faucet-address-button" class="secondary-button" type="button">Copy</button>
+            </section>
+
+            <section class="leaderboard-card" aria-label="Today's leaderboard">
+                <div class="leaderboard-heading-row">
+                    <h2>Today's Leaderboard</h2>
+                    <span class="leaderboard-note">Resets at 00:00 UTC</span>
                 </div>
-                <div class="stat-item">
-                    <div class="stat-value" id="node-counter">0</div>
-                    <div class="stat-label">Active Nodes</div>
+                <div id="leaderboard-empty" class="leaderboard-empty">No payouts recorded yet for today.</div>
+                <div id="leaderboard-list" class="leaderboard-list" hidden></div>
+            </section>
+
+            <section id="transaction-history-container" aria-label="Recent faucet activity">
+                <h2>Activity</h2>
+                <div id="transaction-history"></div>
+            </section>
+        </section>
+    </main>
+
+    <div id="feedback-container" aria-live="polite" aria-atomic="false"></div>
+
+    <div id="game-completion-modal" role="dialog" aria-modal="true" aria-labelledby="claim-title">
+        <div class="modal-content">
+            <h2 id="claim-title" class="modal-title">Run complete</h2>
+            <div id="modal-game-view">
+                <div class="timer-row">
+                    <span>Time remaining</span>
+                    <strong id="timer-display" aria-label="Time remaining: 15 seconds">15s</strong>
                 </div>
-            </div>
-            <div class="timer-container">
-                <div class="timer-display" id="timer-display" aria-label="Time remaining: 120 seconds">Time: 120s</div>
-                <div class="timer-bar-container" role="progressbar" aria-label="Time remaining">
+                <div class="timer-bar-container" role="progressbar" aria-label="Time remaining" aria-valuemin="0" aria-valuemax="15" aria-valuenow="15">
                     <div id="timer-bar" class="timer-bar"></div>
                 </div>
+                <div class="quantum-universe" aria-label="Tap nodes game area"></div>
+                <div class="game-stats" aria-label="Run stats">
+                    <div class="stat-item">
+                        <div class="stat-value" id="modal-score-value">0</div>
+                        <div class="stat-label">Points</div>
+                    </div>
+                </div>
             </div>
-            <button id="start-button" aria-label="Start the game" title="Start the game">Start Game</button>
-            <button id="connect-wallet-button" aria-label="Connect ROD wallet" title="Connect your ROD wallet to enable blockchain features">Connect Wallet</button>
-            <div id="feedback-container"></div>
-            <div id="achievement-container">
-                <h3>Achievements</h3>
-                <div id="achievement-progress"></div>
+            <div id="modal-claim-view" hidden>
+                <div class="modal-subtitle" id="claim-summary">Finish strong to claim your faucet reward.</div>
             </div>
-            <div id="transaction-history-container">
-                <h3>Transaction History</h3>
-                <div id="transaction-history"></div>
-                <div id="error-message" class="error-message"></div>
-            </div>
-        </div>
-        <div id="tutorial-modal" class="modal">
-            <div class="modal-content">
-                <h2>How to Play</h2>
-                <p>Click on quantum nodes before they destabilize to earn points!</p>
-                <p>Stabilize nodes to increase your score and unlock achievements.</p>
-                <p>Connect your ROD wallet to earn blockchain rewards.</p>
-                <button id="close-tutorial">Got it!</button>
-            </div>
-        </div>
-        <div id="game-completion-modal">
-            <div class="modal-content">
-                <h2 class="modal-title">Game Completed!</h2>
-                <div class="modal-subtitle">Congratulations! You've successfully stabilized quantum nodes and earned rewards.</div>
-                <p>Enter your ROD address to claim your rewards:</p>
-                <input type="text" id="rod-address-input" placeholder="ROD Address">
-                <div id="modal-error" class="error-message"></div>
-                <button id="claim-button">Claim Rewards</button>
+            <div id="modal-error" class="error-message"></div>
+            <div class="modal-actions">
+                <button id="claim-button" type="button">Claim ROD</button>
+                <button id="close-modal-button" class="secondary-button" type="button">Close</button>
             </div>
         </div>
     </div>
+
     <script src="client.js"></script>
 </body>
 </html>
