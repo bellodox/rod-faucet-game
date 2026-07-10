@@ -1,4 +1,4 @@
-# Quantum Stabilizers
+# Quantum Stabilizers v0.1.0
 
 ![Quantum Stabilizers mobile faucet preview](screenshots/small.jpg)
 
