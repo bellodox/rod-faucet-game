@@ -8,7 +8,7 @@ This project intentionally uses a low-security faucet model: the browser submits
 
 ## Version
 
-Current release: `0.1.0`
+Current release: `0.2.0`
 
 ## Features
 

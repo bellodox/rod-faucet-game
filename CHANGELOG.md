@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-07-10
 - Implemented commit-reveal faucet proof flow: server-issued challenges (`/api/challenge/start`, `/api/challenge/:id/next`, `/api/challenge/:id/reveal`) using ROD block hash, relay nonce, and deterministic signed node packets.
 - Client now submits `{address, challenge, nodes, actions}` evidence for server-side verification.
 - Added static validation checks in [`validate-faucet-game.js`](validate-faucet-game.js).

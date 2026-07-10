@@ -1,6 +1,6 @@
 {
   "name": "quantum-stabilizers-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "ROD RPC faucet server for Quantum Stabilizers game",
   "main": "server.js",
   "scripts": {
