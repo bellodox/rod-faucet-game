@@ -32,7 +32,7 @@
 - Rewrote [`README.md`](README.md) for the 0.1.0 faucet release with a full project description, installation guide, environment setup, local run instructions, payout rules, leaderboard behavior, Activity behavior, validation commands, and troubleshooting guidance.
 - Refreshed [`.env.example`](.env.example) comments to better support safe local setup without exposing secrets.
 
-## [2.0.0] - 2026-06-30
+## [0.0.2] - 2026-06-30
 
 ### Added
 - Server-side ROD wallet integration
@@ -98,7 +98,7 @@
 5. Start the server with `node server.js`
 6. Access the game at `http://localhost:3000`
 
-## [1.0.0] - 2026-06-30
+## [0.0.1] - 2026-06-30
 
 ### Added
 - Initial release of Quantum Stabilizers game
