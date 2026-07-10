@@ -1,6 +1,7 @@
 const express = require('express');
 const fetch = require('node-fetch');
 const http = require('http');
+const crypto = require('crypto');
 
 const CONFIG = {
     RPC_HOST: process.env.ROD_RPC_HOST || 'localhost',
@@ -26,8 +27,23 @@ const LEADERBOARD_MAX_ENTRIES = 15;
 const addressCooldowns = new Map();
 const faucetRequestLimits = new Map();
 const leaderboardCache = new Map();
+const challenges = new Map();
 
 const LOG_PREFIX = '[FaucetGame]';
+
+const ROD_FINALITY_DEPTH = 0;
+const RUN_DURATION_MS = 15000;
+const SPAWN_INTERVAL_MS = 900;
+const NODE_LIFETIME_MS = 3000;
+const MAX_NODE_POINTS = 10;
+const MIN_NODE_POINTS = 1;
+const NODE_COUNT = Math.floor(RUN_DURATION_MS / SPAWN_INTERVAL_MS);
+const NODE_MIN_SIZE = 0.06;
+const NODE_MAX_SIZE = 0.12;
+const CLAIM_GRACE_MS = 60000;
+const CHALLENGE_TTL_MS = RUN_DURATION_MS + CLAIM_GRACE_MS;
+const CHALLENGE_CLEANUP_MS = CHALLENGE_TTL_MS + 3600000;
+const NODE_SIGNING_SECRET = process.env.FAUCET_SIGNING_SECRET || crypto.randomBytes(32).toString('hex');
 
 function logInfo(message) {
     console.log(`${LOG_PREFIX} [INFO] ${new Date().toISOString()} - ${message}`);
@@ -112,6 +128,10 @@ class RodRpcClient {
 
     async getBlockCount() {
         return this.call('getblockcount');
+    }
+
+    async getBlockHash(height) {
+        return this.call('getblockhash', [height]);
     }
 
     async nameShow(name) {
@@ -363,6 +383,164 @@ function buildPublicFaucetInfo(balance = null, available = true) {
     };
 }
 
+function sha256Hex(input) {
+    return crypto.createHash('sha256').update(String(input), 'utf8').digest('hex');
+}
+
+function hmacSha256Hex(secret, input) {
+    return crypto.createHmac('sha256', secret).update(String(input), 'utf8').digest('hex');
+}
+
+function canonicalNodeString(packet) {
+    return [
+        packet.challengeId,
+        packet.nodeId,
+        packet.spawnAt,
+        packet.expiresAt,
+        packet.x,
+        packet.y,
+        packet.size,
+        packet.maxPoints
+    ].join('|');
+}
+
+function signNodePacket(packet) {
+    return hmacSha256Hex(NODE_SIGNING_SECRET, canonicalNodeString(packet));
+}
+
+function verifyNodePacket(packet) {
+    if (!packet || typeof packet.signature !== 'string') {
+        return false;
+    }
+    const expected = signNodePacket(packet);
+    const provided = packet.signature;
+    if (expected.length !== provided.length) {
+        return false;
+    }
+    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(provided));
+}
+
+function createPrng(seedHex) {
+    let seed = 0;
+    for (let i = 0; i + 8 <= seedHex.length; i += 8) {
+        seed = (seed ^ parseInt(seedHex.slice(i, i + 8), 16)) >>> 0;
+    }
+    return function () {
+        seed |= 0;
+        seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+function round6(value) {
+    return Math.round(value * 1e6) / 1e6;
+}
+
+function generateTaskSeed(blockHash, challengeId, relayNonce) {
+    return sha256Hex(`${blockHash}${challengeId}${relayNonce}`);
+}
+
+function generateNodePacket(challenge, nodeId) {
+    const prng = createPrng(sha256Hex(`${challenge.taskSeed}:${nodeId}`));
+    const x = round6(prng());
+    const y = round6(prng());
+    const size = round6(NODE_MIN_SIZE + prng() * (NODE_MAX_SIZE - NODE_MIN_SIZE));
+    const maxPoints = Math.max(MIN_NODE_POINTS, MAX_NODE_POINTS - nodeId);
+    const spawnAt = nodeId * SPAWN_INTERVAL_MS;
+    const expiresAt = spawnAt + NODE_LIFETIME_MS;
+    const packet = {
+        challengeId: challenge.challengeId,
+        nodeId,
+        spawnAt,
+        expiresAt,
+        x,
+        y,
+        size,
+        maxPoints
+    };
+    packet.signature = signNodePacket(packet);
+    return packet;
+}
+
+function computeAwardedPoints(packet, clickTime) {
+    const lifeSpan = packet.expiresAt - packet.spawnAt;
+    const lifeProgress = lifeSpan > 0 ? (clickTime - packet.spawnAt) / lifeSpan : 0;
+    const decayFactor = 1 - 0.5 * Math.min(1, Math.max(0, lifeProgress));
+    return Math.max(MIN_NODE_POINTS, Math.round(packet.maxPoints * decayFactor));
+}
+
+function verifyCommitRevealClaim(challenge, nodes, actions) {
+    if (!Array.isArray(nodes) || !Array.isArray(actions)) {
+        return { valid: false, error: 'Invalid nodes or actions payload' };
+    }
+
+    const nodeByIndex = new Map();
+    for (const node of nodes) {
+        if (!node || typeof node !== 'object') {
+            return { valid: false, error: 'Invalid node packet' };
+        }
+        if (node.challengeId !== challenge.challengeId) {
+            return { valid: false, error: 'Node does not belong to this challenge' };
+        }
+        if (typeof node.nodeId !== 'number' || node.nodeId < 0 || node.nodeId >= NODE_COUNT) {
+            return { valid: false, error: 'Invalid node id' };
+        }
+        if (!verifyNodePacket(node)) {
+            return { valid: false, error: 'Invalid node signature' };
+        }
+        nodeByIndex.set(node.nodeId, node);
+    }
+
+    let score = 0;
+    let stabilizedCount = 0;
+    const countedNodeIds = new Set();
+
+    for (const action of actions) {
+        if (!action || typeof action !== 'object') {
+            return { valid: false, error: 'Invalid action' };
+        }
+        const { nodeId, clickTime, pointerX, pointerY } = action;
+        if (typeof nodeId !== 'number' || !nodeByIndex.has(nodeId)) {
+            return { valid: false, error: 'Action references unknown node' };
+        }
+        if (typeof clickTime !== 'number' || clickTime < 0 || clickTime > RUN_DURATION_MS + NODE_LIFETIME_MS) {
+            return { valid: false, error: 'Invalid action timestamp' };
+        }
+        if (typeof pointerX !== 'number' || typeof pointerY !== 'number' || pointerX < 0 || pointerX > 1 || pointerY < 0 || pointerY > 1) {
+            return { valid: false, error: 'Invalid pointer coordinates' };
+        }
+        if (countedNodeIds.has(nodeId)) {
+            continue;
+        }
+        const node = nodeByIndex.get(nodeId);
+        if (clickTime < node.spawnAt || clickTime > node.expiresAt) {
+            return { valid: false, error: 'Node not active at click time' };
+        }
+        const dx = pointerX - node.x;
+        const dy = pointerY - node.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance > node.size / 2) {
+            return { valid: false, error: 'Click outside node hitbox' };
+        }
+        countedNodeIds.add(nodeId);
+        score += computeAwardedPoints(node, clickTime);
+        stabilizedCount += 1;
+    }
+
+    return { valid: true, score, stabilizedCount };
+}
+
+function cleanupExpiredChallenges() {
+    const now = Date.now();
+    for (const [id, challenge] of challenges.entries()) {
+        if (now > challenge.expiresAt + CHALLENGE_CLEANUP_MS) {
+            challenges.delete(id);
+        }
+    }
+}
+
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(__dirname));
@@ -439,6 +617,88 @@ app.get('/api/leaderboard', async (req, res) => {
     }
 });
 
+app.post('/api/challenge/start', async (req, res) => {
+    const requestId = `challenge_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    try {
+        cleanupExpiredChallenges();
+        const rpcClient = new RodRpcClient(CONFIG);
+        const blockCount = await rpcClient.getBlockCount();
+        const blockHeight = blockCount - ROD_FINALITY_DEPTH;
+        const blockHash = await rpcClient.getBlockHash(blockHeight);
+        const challengeId = crypto.randomBytes(16).toString('hex');
+        const relayNonce = crypto.randomBytes(32).toString('hex');
+        const nonceCommit = sha256Hex(relayNonce);
+        const taskSeed = generateTaskSeed(blockHash, challengeId, relayNonce);
+        const startedAt = Date.now();
+        const challenge = {
+            challengeId,
+            blockHeight,
+            blockHash,
+            relayNonce,
+            nonceCommit,
+            taskSeed,
+            startedAt,
+            expiresAt: startedAt + CHALLENGE_TTL_MS,
+            nextNodeIndex: 0,
+            issuedNodes: new Map(),
+            verified: false,
+            revealed: false,
+            claimed: false
+        };
+        challenges.set(challengeId, challenge);
+        logInfo(`${requestId} - Challenge started: id=${challengeId} height=${blockHeight}`);
+        return res.status(200).json({
+            challengeId,
+            blockHeight,
+            blockHash,
+            nonceCommit,
+            startedAt
+        });
+    } catch (error) {
+        logError(`${requestId} - Challenge start failed: ${error.message}`, error);
+        return res.status(503).json({
+            success: false,
+            error: 'Unable to start challenge. ROD node unavailable.',
+            requestId
+        });
+    }
+});
+
+app.get('/api/challenge/:id/next', async (req, res) => {
+    const challengeId = req.params.id;
+    const challenge = challenges.get(challengeId);
+    if (!challenge) {
+        return res.status(404).json({ success: false, error: 'Challenge not found' });
+    }
+    if (Date.now() > challenge.expiresAt) {
+        return res.status(410).json({ success: false, error: 'Challenge expired' });
+    }
+    if (challenge.nextNodeIndex >= NODE_COUNT) {
+        return res.status(410).json({ success: false, error: 'No more nodes available' });
+    }
+    const nodeId = challenge.nextNodeIndex;
+    const packet = generateNodePacket(challenge, nodeId);
+    challenge.issuedNodes.set(nodeId, packet);
+    challenge.nextNodeIndex += 1;
+    logInfo(`Challenge ${challengeId} issued node ${nodeId} (${challenge.nextNodeIndex}/${NODE_COUNT})`);
+    return res.status(200).json(packet);
+});
+
+app.get('/api/challenge/:id/reveal', async (req, res) => {
+    const challengeId = req.params.id;
+    const challenge = challenges.get(challengeId);
+    if (!challenge) {
+        return res.status(404).json({ success: false, error: 'Challenge not found' });
+    }
+    const expired = Date.now() > challenge.expiresAt;
+    if (!challenge.verified && !expired) {
+        return res.status(425).json({ success: false, error: 'Challenge not yet completed or expired' });
+    }
+    challenge.revealed = true;
+    logInfo(`Challenge ${challengeId} revealed nonce`);
+    return res.status(200).json({ relayNonce: challenge.relayNonce });
+});
+
 app.post('/api/faucet', async (req, res) => {
     const requestId = `faucet_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     logInfo(`${requestId} - Faucet request received: ${JSON.stringify(req.body)}`);
@@ -454,7 +714,7 @@ app.post('/api/faucet', async (req, res) => {
         });
     }
 
-    const { address, score, stabilizedCount, gameCompleted } = req.body;
+    const { address, score, stabilizedCount, gameCompleted, challenge, nodes, actions } = req.body;
     const normalizedAddress = typeof address === 'string' ? address.trim() : '';
 
     if (!normalizedAddress) {
@@ -486,7 +746,60 @@ app.post('/api/faucet', async (req, res) => {
         });
     }
 
-    const payoutAmount = deriveServerPayout({ score, stabilizedCount, gameCompleted });
+    const useCommitReveal = Boolean(challenge && Array.isArray(nodes) && Array.isArray(actions));
+    let computedScore = score;
+    let computedStabilizedCount = stabilizedCount;
+    let computedGameCompleted = gameCompleted;
+    let claimChallengeId = null;
+
+    if (useCommitReveal) {
+        const challengeIdFromBody = challenge && (challenge.challengeId || challenge.id);
+        const commitChallenge = challenges.get(challengeIdFromBody);
+        if (!commitChallenge) {
+            logWarn(`${requestId} - Commit-reveal challenge not found: ${challengeIdFromBody}`);
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid or unknown challenge.',
+                requestId
+            });
+        }
+        if (commitChallenge.claimed) {
+            logWarn(`${requestId} - Challenge already claimed: ${challengeIdFromBody}`);
+            return res.status(400).json({
+                success: false,
+                error: 'Challenge already claimed.',
+                requestId
+            });
+        }
+        if (Date.now() > commitChallenge.expiresAt) {
+            logWarn(`${requestId} - Challenge expired: ${challengeIdFromBody}`);
+            return res.status(400).json({
+                success: false,
+                error: 'Challenge expired.',
+                requestId
+            });
+        }
+        const verification = verifyCommitRevealClaim(commitChallenge, nodes, actions);
+        if (!verification.valid) {
+            logWarn(`${requestId} - Commit-reveal verification failed: ${verification.error}`);
+            return res.status(400).json({
+                success: false,
+                error: 'Claim verification failed.',
+                requestId
+            });
+        }
+        computedScore = verification.score;
+        computedStabilizedCount = verification.stabilizedCount;
+        computedGameCompleted = true;
+        claimChallengeId = commitChallenge.challengeId;
+        logInfo(`${requestId} - Commit-reveal verified for ${claimChallengeId}: score=${computedScore} stabilized=${computedStabilizedCount}`);
+    }
+
+    const payoutAmount = deriveServerPayout({
+        score: computedScore,
+        stabilizedCount: computedStabilizedCount,
+        gameCompleted: computedGameCompleted
+    });
     if (payoutAmount <= 0) {
         logWarn(`${requestId} - Claim rejected. Run requirements not met.`);
         return res.status(400).json({
@@ -525,6 +838,12 @@ app.post('/api/faucet', async (req, res) => {
         logInfo(`${requestId} - Transaction sent successfully: ${txid}`);
         addressCooldowns.set(normalizedAddress, Date.now());
 
+        if (claimChallengeId && challenges.has(claimChallengeId)) {
+            const claimedChallenge = challenges.get(claimChallengeId);
+            claimedChallenge.claimed = true;
+            claimedChallenge.verified = true;
+        }
+
         try {
             await updateDailyLeaderboard(rpcClient, normalizedAddress, payoutAmount);
         } catch (leaderboardError) {
@@ -546,6 +865,9 @@ app.post('/api/faucet', async (req, res) => {
             address: normalizedAddress,
             confirmed: txConfirmed,
             balance: Math.max(0, balance - payoutAmount),
+            challengeId: claimChallengeId,
+            score: computedScore,
+            stabilizedCount: computedStabilizedCount,
             requestId
         });
     } catch (error) {

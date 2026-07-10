@@ -9,6 +9,7 @@ const LOCAL_COOLDOWN_PREFIX = 'rodFaucetCooldown:';
 const SAVED_ADDRESS_KEY = 'rodFaucetPayoutAddress';
 const ACTIVITY_STORAGE_KEY = 'rodFaucetActivity';
 const MAX_ACTIVITY_ENTRIES = 20;
+const MAX_NODE_PACKETS = 64;
 const COOLDOWN_PERIOD = 10800000;
 const LEADERBOARD_TX_EXPLORER_BASE_URL = 'https://explorer.rod.spacexpanse.org/tx/';
 let currentLeaderboardDate = getCurrentUtcDateKey();
@@ -25,6 +26,13 @@ let gameState = {
     gameStartTime: 0,
     stabilizedCount: 0,
     destabilizedCount: 0,
+    challenge: null,
+    nodePackets: [],
+    actions: [],
+    pendingFetch: false,
+    exhausted: false,
+    fetchedNodeCount: 0,
+    challengePending: false,
     cooldownIntervalId: null,
     faucetBalance: null,
     faucetAddress: 'Loading faucet address…'
@@ -69,8 +77,8 @@ function initGame() {
     updateCooldownState();
 }
 
-function startGame() {
-    if (gameState.gameActive) {
+async function startGame() {
+    if (gameState.gameActive || gameState.challengePending) {
         return;
     }
 
@@ -89,12 +97,48 @@ function startGame() {
     }
 
     localStorage.setItem(SAVED_ADDRESS_KEY, rodAddress);
+
+    gameState.challengePending = true;
+    showFeedback('Preparing run…', 'info', { duration: 800 });
+
+    let challenge;
+    try {
+        const response = await fetch('/api/challenge/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await response.json();
+        if (!response.ok || !data || !data.challengeId) {
+            gameState.challengePending = false;
+            showFeedback('Could not start run. Try again later.', 'error');
+            return;
+        }
+        challenge = {
+            challengeId: data.challengeId,
+            blockHeight: data.blockHeight,
+            blockHash: data.blockHash,
+            nonceCommit: data.nonceCommit,
+            startedAt: data.startedAt
+        };
+    } catch (error) {
+        gameState.challengePending = false;
+        showFeedback('Could not start run. Try again later.', 'error');
+        return;
+    }
+
+    gameState.challengePending = false;
     gameState.gameActive = true;
     gameState.gameCompleted = false;
     gameState.claimSubmitted = false;
     gameState.eligibleForClaim = false;
     gameState.score = 0;
     gameState.nodes = [];
+    gameState.challenge = challenge;
+    gameState.nodePackets = [];
+    gameState.actions = [];
+    gameState.pendingFetch = false;
+    gameState.exhausted = false;
+    gameState.fetchedNodeCount = 0;
     gameState.lastSpawnTime = Date.now() - gameState.nodeSpawnInterval;
     gameState.gameStartTime = Date.now();
     gameState.stabilizedCount = 0;
@@ -128,82 +172,171 @@ function gameLoop() {
         return;
     }
 
-    if (now - gameState.lastSpawnTime >= gameState.nodeSpawnInterval) {
-        spawnNode();
-        gameState.lastSpawnTime = now;
-    }
-
-    updateNodes();
+    maybeFetchNextNode(now);
+    updateNodes(now);
     updateUI(now);
     requestAnimationFrame(gameLoop);
 }
 
-function spawnNode() {
-    const nodeSize = quantumUniverse.clientWidth < 460 ? 58 : 70;
-    const maxX = Math.max(0, quantumUniverse.clientWidth - nodeSize);
-    const maxY = Math.max(0, quantumUniverse.clientHeight - nodeSize);
+function maybeFetchNextNode(now) {
+    if (gameState.exhausted || gameState.pendingFetch || !gameState.challenge) {
+        return;
+    }
+    if (gameState.fetchedNodeCount >= MAX_NODE_PACKETS) {
+        gameState.exhausted = true;
+        return;
+    }
+    const nextSpawnOffset = gameState.fetchedNodeCount * gameState.nodeSpawnInterval;
+    if (now - gameState.gameStartTime >= nextSpawnOffset) {
+        fetchNextNode();
+    }
+}
+
+async function fetchNextNode() {
+    if (!gameState.challenge) {
+        return;
+    }
+
+    gameState.pendingFetch = true;
+
+    try {
+        const response = await fetch(`/api/challenge/${gameState.challenge.challengeId}/next`);
+        const packet = await response.json();
+
+        if (!response.ok || !packet || typeof packet.nodeId !== 'number') {
+            if (response.status === 410) {
+                gameState.exhausted = true;
+            }
+            return;
+        }
+
+        if (!gameState.gameActive) {
+            return;
+        }
+
+        gameState.nodePackets.push(packet);
+        createNodeFromPacket(packet);
+        gameState.fetchedNodeCount += 1;
+    } catch (error) {
+        // Network error: allow retry on the next frame.
+    } finally {
+        gameState.pendingFetch = false;
+    }
+}
+
+function createNodeFromPacket(packet) {
     const node = {
-        id: Date.now() + Math.random(),
-        createdAt: Date.now(),
-        x: Math.random() * maxX,
-        y: Math.random() * maxY,
-        timer: NODE_TIMER,
-        points: SCORE_INCREMENT,
+        id: packet.nodeId,
+        packet,
         stabilized: false,
+        expired: false,
         element: null
     };
 
     const nodeElement = document.createElement('button');
     nodeElement.type = 'button';
     nodeElement.className = 'quantum-node';
-    nodeElement.textContent = `+${node.points}`;
-    nodeElement.setAttribute('aria-label', `Stop node for ${node.points} points`);
-    nodeElement.style.left = `${node.x}px`;
-    nodeElement.style.top = `${node.y}px`;
-    nodeElement.addEventListener('click', () => stabilizeNode(node.id));
+    nodeElement.style.visibility = 'hidden';
+    nodeElement.addEventListener('click', (event) => stabilizeNode(node.id, event));
 
     quantumUniverse.appendChild(nodeElement);
     node.element = nodeElement;
     gameState.nodes.push(node);
+
+    positionNodeElement(node);
+    updateNodeDisplay(node, Date.now());
 }
 
-function stabilizeNode(nodeId) {
+function positionNodeElement(node) {
+    const universe = quantumUniverse;
+    const width = universe.clientWidth || 1;
+    const height = universe.clientHeight || 1;
+    const scale = Math.min(width, height);
+    const diameter = Math.max(24, node.packet.size * scale);
+    const centerX = Math.min(Math.max(node.packet.x * width, diameter / 2), width - diameter / 2);
+    const centerY = Math.min(Math.max(node.packet.y * height, diameter / 2), height - diameter / 2);
+
+    node.element.style.width = `${diameter}px`;
+    node.element.style.height = `${diameter}px`;
+    node.element.style.left = `${centerX - diameter / 2}px`;
+    node.element.style.top = `${centerY - diameter / 2}px`;
+    node.element.style.fontSize = `${Math.max(10, diameter * 0.28)}px`;
+}
+
+function computeDisplayPoints(node, now) {
+    const elapsedOffset = now - gameState.gameStartTime - node.packet.spawnAt;
+    const lifeSpan = node.packet.expiresAt - node.packet.spawnAt;
+    const lifeProgress = lifeSpan > 0 ? elapsedOffset / lifeSpan : 0;
+    const decayFactor = 1 - 0.5 * Math.min(1, Math.max(0, lifeProgress));
+    return Math.max(1, Math.round(node.packet.maxPoints * decayFactor));
+}
+
+function updateNodeDisplay(node, now) {
+    const displayPoints = computeDisplayPoints(node, now);
+    const elapsedOffset = now - gameState.gameStartTime - node.packet.spawnAt;
+    const lifeSpan = node.packet.expiresAt - node.packet.spawnAt;
+    const lifeProgress = lifeSpan > 0 ? elapsedOffset / lifeSpan : 0;
+    const lifePercent = Math.max(0, 1 - Math.min(1, Math.max(0, lifeProgress)));
+
+    node.element.textContent = `+${displayPoints}`;
+    node.element.setAttribute('aria-label', `Stop node for ${displayPoints} points`);
+    node.element.style.setProperty('--life', lifePercent);
+}
+
+function stabilizeNode(nodeId, event) {
     const nodeIndex = gameState.nodes.findIndex((node) => node.id === nodeId);
     if (nodeIndex === -1 || gameState.nodes[nodeIndex].stabilized || !gameState.gameActive) {
         return;
     }
 
     const node = gameState.nodes[nodeIndex];
-    gameState.score += node.points;
+    const now = Date.now();
+    const rect = quantumUniverse.getBoundingClientRect();
+    const pointerX = rect.width > 0 ? (event.clientX - rect.left) / rect.width : node.packet.x;
+    const pointerY = rect.height > 0 ? (event.clientY - rect.top) / rect.height : node.packet.y;
+    const clickTime = now - gameState.gameStartTime;
+
+    gameState.actions.push({
+        nodeId,
+        clickTime,
+        pointerX,
+        pointerY
+    });
+
+    const displayPoints = computeDisplayPoints(node, now);
+    gameState.score += displayPoints;
     gameState.stabilizedCount += 1;
     node.stabilized = true;
     node.element.classList.add('stabilized');
-    node.element.textContent = `+${node.points}`;
-    node.element.setAttribute('aria-label', `Node stopped for ${node.points} points`);
+    node.element.textContent = `+${displayPoints}`;
+    node.element.setAttribute('aria-label', `Node stopped for ${displayPoints} points`);
 
     setTimeout(() => removeNode(nodeId), 180);
 
     updateUI();
-    showFeedback(`+${node.points} points`, 'success', { duration: 900 });
+    showFeedback(`+${displayPoints} points`, 'success', { duration: 900 });
 }
 
-function updateNodes() {
-    const now = Date.now();
+function updateNodes(now = Date.now()) {
+    const absoluteNow = now;
 
     gameState.nodes.forEach((node) => {
-        if (node.stabilized) {
+        if (node.stabilized || node.expired) {
             return;
         }
 
-        const elapsed = now - node.createdAt;
-        const remainingTime = Math.max(0, NODE_TIMER - Math.floor(elapsed / 1000));
-        const lifePercent = Math.max(0, 1 - (elapsed / (NODE_TIMER * 1000)));
-        node.points = Math.max(1, Math.round(SCORE_INCREMENT * lifePercent));
-        node.element.style.setProperty('--life', lifePercent);
-        node.element.textContent = `+${node.points}`;
-        node.element.setAttribute('aria-label', `Stop node for ${node.points} points. ${remainingTime} seconds remaining`);
+        const absoluteSpawn = gameState.gameStartTime + node.packet.spawnAt;
+        const absoluteExpire = gameState.gameStartTime + node.packet.expiresAt;
 
-        if (elapsed >= NODE_TIMER * 1000) {
+        if (absoluteNow < absoluteSpawn) {
+            node.element.style.visibility = 'hidden';
+            return;
+        }
+
+        node.element.style.visibility = 'visible';
+
+        if (absoluteNow >= absoluteExpire) {
+            node.expired = true;
             gameState.destabilizedCount += 1;
             node.element.classList.add('destabilized');
             node.element.textContent = '×';
@@ -214,10 +347,13 @@ function updateNodes() {
                     el.parentNode.removeChild(el);
                 }
             }, 180);
+            return;
         }
+
+        updateNodeDisplay(node, now);
     });
 
-    gameState.nodes = gameState.nodes.filter((node) => !node.element.classList.contains('destabilized'));
+    gameState.nodes = gameState.nodes.filter((node) => !node.expired);
 }
 
 function updateUI(now = Date.now()) {
@@ -304,9 +440,9 @@ async function claimRewards() {
             },
             body: JSON.stringify({
                 address: rodAddress,
-                score: gameState.score,
-                stabilizedCount: gameState.stabilizedCount,
-                gameCompleted: gameState.gameCompleted
+                challenge: gameState.challenge,
+                nodes: gameState.nodePackets,
+                actions: gameState.actions
             })
         });
 
@@ -319,10 +455,21 @@ async function claimRewards() {
             updateFaucetBalance(data.balance);
             addTransaction('Claimed', `${Number(data.amount).toFixed(8)} ROD`, rodAddress, data.txid);
             fetchLeaderboard();
+
+            if (Number.isFinite(data.score)) {
+                gameState.score = data.score;
+            }
+            if (Number.isFinite(data.stabilizedCount)) {
+                gameState.stabilizedCount = data.stabilizedCount;
+            }
+            updateUI();
+
             showFeedback(data.confirmed ? `${data.amount} ROD sent` : `${data.amount} ROD sent, pending confirmation`, data.confirmed ? 'success' : 'info');
             gameCompletionModal.style.display = 'none';
             startButton.disabled = true;
             startButton.textContent = `Cooldown: ${formatRemainingTime(COOLDOWN_PERIOD)}`;
+
+            revealChallengeNonce();
         } else {
             modalError.textContent = data.error || 'Claim failed.';
             showFeedback(data.error || 'Claim failed.', 'error');
@@ -333,6 +480,21 @@ async function claimRewards() {
     } finally {
         claimButton.textContent = 'Claim ROD';
         claimButton.disabled = !gameState.eligibleForClaim || gameState.claimSubmitted;
+    }
+}
+
+async function revealChallengeNonce() {
+    if (!gameState.challenge) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/challenge/${gameState.challenge.challengeId}/reveal`);
+        if (response.ok) {
+            showFeedback('Proof environment revealed.', 'info', { duration: 1400 });
+        }
+    } catch (error) {
+        // Non-blocking: payout already succeeded.
     }
 }
 

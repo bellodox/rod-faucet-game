@@ -5,6 +5,7 @@ This file provides guidance to agents when working with code in this repository.
 ## Project-Specific Conventions (Non-Obvious Only)
 
 - **Faucet Transaction Model**: Browser code submits low-security claim data and the server-held faucet wallet derives and sends payouts. Do not reintroduce browser wallet or `window.rod` dependencies into the client flow.
+- **Commit-Reveal Proof Flow**: Authoritative gameplay uses a server-issued commit-reveal challenge. [`server.js`](server.js) implements `POST /api/challenge/start`, `GET /api/challenge/:id/next`, and `GET /api/challenge/:id/reveal`. The server uses the latest ROD block hash, a relay nonce commitment, and deterministic task seeds/signed node packets. The client records player action evidence and submits `{address, challenge, nodes, actions}` for server-side verification.
 - **Transaction Handling**: Successful payouts must be surfaced through [`addTransaction()`](client.js:438) so Activity stays consistent, including payout address and explorer link rendering.
 - **Game Loop Timing**: Node spawning uses `Date.now()` comparisons (not setInterval) for precise timing synced with animation frame.
 - **Gameplay Rules**: The round starts in the modal, lasts 15 seconds, keeps manual claiming, uses decaying node points, and must not reintroduce the removed visible energy bar or visible node counter.

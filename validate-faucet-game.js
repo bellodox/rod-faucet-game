@@ -188,10 +188,10 @@ function runValidation() {
         'Expected countdown logic to be driven from the 15 second duration constant.'
     );
 
-    const updateNodesBody = extractFunctionBody(clientSource, 'updateNodes');
+    const computeDisplayPointsBody = extractFunctionBody(clientSource, 'computeDisplayPoints');
     assert(
-        updateNodesBody.includes('const lifePercent = Math.max(0, 1 - (elapsed / (NODE_TIMER * 1000)));')
-            && updateNodesBody.includes('node.points = Math.max(1, Math.round(SCORE_INCREMENT * lifePercent));'),
+        computeDisplayPointsBody.includes('const decayFactor = 1 - 0.5 * Math.min(1, Math.max(0, lifeProgress));')
+            && computeDisplayPointsBody.includes('Math.round(node.packet.maxPoints * decayFactor)'),
         'Expected node scoring to decay over the node lifetime.'
     );
 
@@ -254,8 +254,8 @@ function runValidation() {
     );
     assertMatch(
         claimRewardsBody,
-        /body:\s*JSON\.stringify\(\{\s*address:\s*rodAddress,\s*score:\s*gameState\.score,\s*stabilizedCount:\s*gameState\.stabilizedCount,\s*gameCompleted:\s*gameState\.gameCompleted\s*\}\)/s,
-        'Expected faucet claim body to be simplified to address, score, stabilizedCount, and gameCompleted.'
+        /body:\s*JSON\.stringify\(\{\s*address:\s*rodAddress,\s*challenge:\s*gameState\.challenge,\s*nodes:\s*gameState\.nodePackets,\s*actions:\s*gameState\.actions\s*\}\)/s,
+        'Expected faucet claim body to submit address, challenge, nodes, and actions for server-side verification.'
     );
     assert(
         successBlock.includes('fetchLeaderboard();'),
@@ -427,9 +427,10 @@ function runValidation() {
         /addTransaction\('Run'|addTransaction\('Info'|addTransaction\('Error'/,
         'Expected Activity logging to store only successful claims.'
     );
+    const updateNodesBody = extractFunctionBody(clientSource, 'updateNodes');
     assertNoMatch(
-        clientSource,
-        /function\s+updateNodes\s*\([\s\S]*updateUI\(\);/,
+        updateNodesBody,
+        /updateUI\(\)/,
         'Expected per-frame node updates not to call updateUI() redundantly.'
     );
     assert(
@@ -506,6 +507,90 @@ function runValidation() {
         envExample,
         /resets on server restart|persistent anti-abuse/i,
         'Expected .env.example to document in-memory cooldown limitations.'
+    );
+
+    // --- Commit-reveal faucet proof flow checks ---
+    assertMatch(
+        serverSource,
+        /app\.post\('\/api\/challenge\/start'/,
+        'Expected server to expose POST /api/challenge/start.'
+    );
+    assertMatch(
+        serverSource,
+        /app\.get\('\/api\/challenge\/:id\/next'/,
+        'Expected server to expose GET /api/challenge/:id/next.'
+    );
+    assertMatch(
+        serverSource,
+        /app\.get\('\/api\/challenge\/:id\/reveal'/,
+        'Expected server to expose GET /api/challenge/:id/reveal.'
+    );
+    assertMatch(
+        serverSource,
+        /require\('crypto'\)/,
+        'Expected server to use the crypto module for commit-reveal signing.'
+    );
+    assertMatch(
+        serverSource,
+        /createHmac|hmacSha256Hex/,
+        'Expected server to use HMAC signing for node packets.'
+    );
+    assertMatch(
+        serverSource,
+        /getblockhash/,
+        'Expected server to fetch a block hash for the task seed.'
+    );
+    assertMatch(
+        serverSource,
+        /nonceCommit/,
+        'Expected server to commit to a relay nonce.'
+    );
+    assertMatch(
+        serverSource,
+        /relayNonce/,
+        'Expected server to track a relay nonce for reveal.'
+    );
+    assertMatch(
+        serverSource,
+        /function\s+verifyCommitRevealClaim\s*\(/,
+        'Expected server to verify commit-reveal claims server-side.'
+    );
+    assertMatch(
+        serverSource,
+        /const verification = verifyCommitRevealClaim\(/,
+        'Expected server faucet route to invoke server-side claim verification.'
+    );
+
+    assertMatch(
+        clientSource,
+        /fetch\('\/api\/challenge\/start'/,
+        'Expected client to start a challenge.'
+    );
+    assertMatch(
+        clientSource,
+        /`\/api\/challenge\/\$\{[^}]*\}\/next`/,
+        'Expected client to fetch signed node packets from the challenge next endpoint.'
+    );
+    assertMatch(
+        clientSource,
+        /nodes:\s*gameState\.nodePackets,\s*actions:\s*gameState\.actions/,
+        'Expected client to submit nodes and actions in the faucet claim.'
+    );
+    assertMatch(
+        clientSource,
+        /`\/api\/challenge\/\$\{[^}]*\}\/reveal`/,
+        'Expected client to call the challenge reveal endpoint after payout.'
+    );
+    assertNoMatch(
+        clientSource,
+        /Math\.random\(\)/,
+        'Expected client not to use local Math.random() for authoritative node spawning.'
+    );
+
+    const positionNodeElementBody = extractFunctionBody(clientSource, 'positionNodeElement');
+    assert(
+        positionNodeElementBody.includes('node.packet.x * width') && positionNodeElementBody.includes('node.packet.y * height'),
+        'Expected client node positioning to use server-signed packet coordinates.'
     );
 
     console.log('validate-faucet-game.js: all lightweight validation checks passed');

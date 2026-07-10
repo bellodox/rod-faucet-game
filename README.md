@@ -17,12 +17,23 @@ Current release: `0.1.0`
 - Manual claim flow after the round ends
 - Server-held faucet wallet that sends payouts through ROD Core RPC
 - Authoritative server settings exposed by [`/api/faucet-info`](server.js:410)
+- Commit-reveal proof flow for gameplay evidence verification
 - Claim eligibility that requires both minimum score and minimum stabilized nodes
 - Payout calculation based on current server score-to-ROD rate with a server cap
 - Daily leaderboard stored in ROD name/value records keyed by UTC day
 - Activity feed that shows only successful `Claimed` payouts with shortened addresses and explorer links
 - In-memory server cooldown and lightweight IP rate limiting
 - Lightweight validation script for the shipped faucet flow
+
+### Commit-Reveal Proof Flow
+
+To prevent client-side score manipulation, the game now uses a server-issued commit-reveal challenge:
+
+1. The client starts a challenge via `POST /api/challenge/start`.
+2. The server provides signed node packets and a challenge ID.
+3. The client records player action evidence during the round.
+4. The client submits `{address, challenge, nodes, actions}` to the server for verification.
+5. The server verifies the evidence and computes the final score and payout.
 
 ## How the Game Works
 
