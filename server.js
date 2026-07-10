@@ -44,6 +44,8 @@ const CLAIM_GRACE_MS = 60000;
 const CHALLENGE_TTL_MS = RUN_DURATION_MS + CLAIM_GRACE_MS;
 const CHALLENGE_CLEANUP_MS = CHALLENGE_TTL_MS + 3600000;
 const NODE_SIGNING_SECRET = process.env.FAUCET_SIGNING_SECRET || crypto.randomBytes(32).toString('hex');
+// Forgiving multiplier on the node hitbox radius so real (off-center/fast) clicks are accepted.
+const HITBOX_TOLERANCE = 1.8;
 
 function logInfo(message) {
     console.log(`${LOG_PREFIX} [INFO] ${new Date().toISOString()} - ${message}`);
@@ -521,7 +523,7 @@ function verifyCommitRevealClaim(challenge, nodes, actions) {
         const dx = pointerX - node.x;
         const dy = pointerY - node.y;
         const distance = Math.sqrt(dx * dx + dy * dy);
-        if (distance > node.size / 2) {
+        if (distance > (node.size / 2) * HITBOX_TOLERANCE) {
             return { valid: false, error: 'Click outside node hitbox' };
         }
         countedNodeIds.add(nodeId);
